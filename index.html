@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Mouth Open: Feed the Monster</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils"></script>
+    <style>
+        body { font-family: 'Comic Sans MS', sans-serif; text-align: center; background: #2c3e50; color: white; overflow: hidden; }
+        #game-container { position: relative; width: 640px; height: 480px; margin: auto; border: 10px solid #ecf0f1; border-radius: 20px; background: #34495e; }
+        video { transform: scaleX(-1); position: absolute; top: 0; left: 0; opacity: 0.3; width: 640px; height: 480px; }
+        #monster { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); font-size: 100px; transition: 0.1s; }
+        .food { position: absolute; font-size: 24px; font-weight: bold; padding: 10px; background: #e74c3c; border-radius: 10px; }
+        #score-board { font-size: 30px; margin-top: 10px; }
+        #instruction { color: #f1c40f; font-size: 20px; }
+    </style>
+</head>
+<body>
+
+    <h1>FEED THE MONSTER! 👾</h1>
+    <p id="instruction">OPEN YOUR MOUTH to eat the <b>GOOD ADJECTIVES</b>!</p>
+    <div id="score-board">Score: 0</div>
+
+    <div id="game-container">
+        <video id="input_video"></video>
+        <div id="monster">👾</div>
+    </div>
+
+    <script>
+        const videoElement = document.getElementById('input_video');
+        const monster = document.getElementById('monster');
+        const scoreBoard = document.getElementById('score-board');
+        const container = document.getElementById('game-container');
+
+        let score = 0;
+        let isMouthOpen = false;
+        const words = ["BRAVE", "KIND", "CLEAN", "HAPPY", "STRONG", "SMART", "QUICK", "BRIGHT"];
+        
+        // Fungsi buat perkataan jatuh
+        function createFood() {
+            const food = document.createElement('div');
+            food.className = 'food';
+            food.innerText = words[Math.floor(Math.random() * words.length)];
+            food.style.left = Math.random() * 540 + "px";
+            food.style.top = "0px";
+            container.appendChild(food);
+
+            let fallInterval = setInterval(() => {
+                let topPos = parseInt(food.style.top);
+                if (topPos > 400) {
+                    // Cek jika mulut buka semasa perkataan lalu kat bawah
+                    if (isMouthOpen) {
+                        score += 10;
+                        scoreBoard.innerText = "Score: " + score;
+                        food.remove();
+                        clearInterval(fallInterval);
+                    }
+                }
+                if (topPos > 480) {
+                    food.remove();
+                    clearInterval(fallInterval);
+                }
+                food.style.top = (topPos + 5) + "px";
+            }, 30);
+        }
+
+        setInterval(createFood, 2000); // Perkataan baru setiap 2 saat
+
+        function onResults(results) {
+            if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
+                const landmarks = results.multiFaceLandmarks[0];
+                
+                // Titik 13 (bibir atas) dan 14 (bibir bawah)
+                const upperLip = landmarks[13];
+                const lowerLip = landmarks[14];
+                const distance = Math.abs(upperLip.y - lowerLip.y) * 1000;
+
+                if (distance > 25) { // Threshold mulut buka
+                    isMouthOpen = true;
+                    monster.innerText = "😮"; // Monster nganga
+                    monster.style.fontSize = "130px";
+                } else {
+                    isMouthOpen = false;
+                    monster.innerText = "👾"; // Monster tutup mulut
+                    monster.style.fontSize = "100px";
+                }
+            }
+        }
+
+        const faceMesh = new FaceMesh({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`});
+        faceMesh.setOptions({ maxNumFaces: 1, refineLandmarks: true, minDetectionConfidence: 0.5 });
+        faceMesh.onResults(onResults);
+
+        const camera = new Camera(videoElement, {
+            onFrame: async () => { await faceMesh.send({image: videoElement}); },
+            width: 640, height: 480
+        });
+        camera.start();
+    </script>
+</body>
+</html>
